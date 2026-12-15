@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 5.6
 WC requires at least: 3.5
 WC tested up to: 11.3
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 License: GPL v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -122,6 +122,9 @@ Just in case, WooCommerce detailed manual about the tax setup is available by fo
 8. Tax. Product data.
 
 == Changelog ==
+= 2.7.0 - 2026-12-15 =
+* Add - "Product name for multi-item orders" setting: a template with {order_number} and {items_count} sent as the product name when a one-time order has more than one product.
+
 = 2.6.0 - 2026-11-16 =
 * Update - All requests now go through the Centrobill API and the legacy epayment endpoint is no longer used.
 * Update - Checkout payment methods are resolved by cart amount, currency, type and billing country, no longer by customer email.

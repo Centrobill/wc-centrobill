@@ -294,7 +294,7 @@ if (!class_exists('WC_Centrobill_Api')) {
             $request = [
                 'paymentSource' => $paymentSource,
                 'sku' => [
-                    'title' => mb_substr(join(', ', $this->getProductNames($order)), 0, 64),
+                    'title' => $this->getSkuTitle($order, $subscription),
                     'siteId' => $this->getSiteId(),
                     'price' => [
                         [
@@ -366,7 +366,7 @@ if (!class_exists('WC_Centrobill_Api')) {
 
             return [
                 'sku' => [
-                    'title' => mb_substr(join(', ', $this->getProductNames($order)), 0, 64),
+                    'title' => $this->getSkuTitle($order, $subscription),
                     'siteId' => $this->getSiteId(),
                     'price' => [
                         [
@@ -538,6 +538,33 @@ if (!class_exists('WC_Centrobill_Api')) {
             $customerId = $order->get_customer_id();
 
             return 'wp_' . md5($this->getSiteId() . (!empty($customerId) ? $customerId : $order->get_billing_email()));
+        }
+
+        /**
+         * Builds sku.title: the joined product names, or the custom multi-item template
+         * for an order with more than one line item that is not a subscription order.
+         *
+         * @param WC_Order $order
+         * @param WC_Subscription|null $subscription
+         *
+         * @return string
+         */
+        private function getSkuTitle(WC_Order $order, $subscription = null)
+        {
+            $template = isset($this->settings[SETTING_KEY_MULTI_ITEM_SKU_TITLE])
+                ? trim($this->settings[SETTING_KEY_MULTI_ITEM_SKU_TITLE])
+                : '';
+
+            if ($template !== '' && $subscription === null && count($order->get_items()) > 1) {
+                $title = strtr($template, [
+                    '{order_number}' => $order->get_order_number(),
+                    '{items_count}' => $order->get_item_count(),
+                ]);
+            } else {
+                $title = join(', ', $this->getProductNames($order));
+            }
+
+            return mb_substr($title, 0, SKU_TITLE_MAX_LENGTH);
         }
 
         /**

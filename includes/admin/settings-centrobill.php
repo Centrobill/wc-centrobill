@@ -82,6 +82,18 @@ return [
             'https://checkout.centrobill.com' => 'https://checkout.centrobill.com',
         ],
     ],
+    'order_details_settings' => [
+        'title' => __('Order details', 'woocommerce-gateway-centrobill'),
+        'type' => 'title',
+        'description' => __('How the order is shown on the Centrobill and provider payment pages.', 'woocommerce-gateway-centrobill'),
+    ],
+    SETTING_KEY_MULTI_ITEM_SKU_TITLE => [
+        'title' => __('Product name for multi-item orders', 'woocommerce-gateway-centrobill'),
+        'type' => 'text',
+        'placeholder' => __('Order {order_number} – {items_count} items', 'woocommerce-gateway-centrobill'),
+        'description' => __('Sent instead of the product names when a one-time order has more than one product. Leave empty to send the product names.<br>Placeholders: {order_number}, {items_count} – total quantity.', 'woocommerce-gateway-centrobill'),
+        'default' => '',
+    ],
     'subscription_settings' => [
         'type' => 'title',
         'title' => __('Subscription Settings', 'woocommerce-gateway-centrobill'),
