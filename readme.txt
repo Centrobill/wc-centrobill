@@ -124,6 +124,7 @@ Just in case, WooCommerce detailed manual about the tax setup is available by fo
 == Changelog ==
 = 2.7.0 - 2026-12-15 =
 * Add - "Product name for multi-item orders" setting: a template with {order_number} and {items_count} sent as the product name when a one-time order has more than one product.
+* Fix - Admin notices about the Credit Cards settings now update right after saving.
 
 = 2.6.0 - 2026-11-16 =
 * Update - All requests now go through the Centrobill API and the legacy epayment endpoint is no longer used.

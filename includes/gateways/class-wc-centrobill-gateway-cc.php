@@ -26,11 +26,21 @@ if (!class_exists('WC_Centrobill_Gateway_CC')) {
          */
         public function show_admin_notice()
         {
-            if (
-                $this->enabled === SETTING_VALUE_YES &&
-                (empty($this->get_option(SETTING_KEY_AUTH_KEY)) || empty($this->get_option(SETTING_KEY_SITE_ID)))
-            ) {
+            static $rendered = false;
+            if ($rendered) {
+                return;
+            }
+            $rendered = true;
+
+            $settings = get_option($this->get_option_key(), []);
+            $enabled = isset($settings['enabled']) && $settings['enabled'] === SETTING_VALUE_YES;
+
+            if ($enabled && (empty($settings[SETTING_KEY_AUTH_KEY]) || empty($settings[SETTING_KEY_SITE_ID]))) {
                 echo sprintf('<div class="error"><p>%s</p></div>', __('CentroBill is enabled but credentials are not set.', 'woocommerce-gateway-centrobill'));
+            }
+
+            if (!$enabled && wc_centrobill_is_payment_page_enabled()) {
+                echo sprintf('<div class="error"><p>%s</p></div>', __('Redirect to the Centrobill payment page is enabled, but the Credit Cards method is disabled, so CentroBill is not shown at checkout.', 'woocommerce-gateway-centrobill'));
             }
         }
 

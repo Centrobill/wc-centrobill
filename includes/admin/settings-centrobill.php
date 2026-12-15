@@ -70,7 +70,7 @@ return [
         'type' => 'checkbox',
         'label' => __('Enable redirect to Centrobill payment page', 'woocommerce-gateway-centrobill'),
         'default' => SETTING_VALUE_NO,
-        'description' => __('Redirect to Centrobill payment page instead of using the integrated payment form on the checkout page', 'woocommerce-gateway-centrobill'),
+        'description' => __('Redirect to Centrobill payment page instead of using the integrated payment form on the checkout page.<br>Uses the Credit Cards title and description at checkout. The Credit Cards method must be enabled.', 'woocommerce-gateway-centrobill'),
     ],
     SETTING_KEY_PAYMENT_PAGE_URL => [
         'title' => __('Payment page base URL', 'woocommerce-gateway-centrobill'),
