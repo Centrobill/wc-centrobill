@@ -36,6 +36,8 @@ const SKU_TYPE_ONE_TIME = 'one-time';
 const SKU_TYPE_INITIAL = 'initial';
 const SKU_TYPE_FREE_TRIAL = 'free_trial';
 
+const SKU_TITLE_MAX_LENGTH = 64;
+
 const MODE_SALE = 'sale';
 const MODE_AUTH = 'auth';
 const MODE_TEST = 'test';
@@ -76,6 +78,7 @@ const SETTING_KEY_SHOW_ICON = 'show_icon';
 const SETTING_KEY_USE_PAYMENT_PAGE = 'use_payment_page';
 const SETTING_KEY_PAYMENT_PAGE_URL = 'payment_page_url';
 const SETTING_KEY_CRYPTO_AVAILABILITY = 'crypto_availability';
+const SETTING_KEY_MULTI_ITEM_SKU_TITLE = 'multi_item_sku_title';
 
 const SETTING_OPTION_CRYPTO_ONETIME = 'crypto_availability_option_onetime_only';
 const SETTING_OPTION_CRYPTO_ALL_WITH_EXCLUDING = 'crypto_availability_option_all_products_with_excluding';
