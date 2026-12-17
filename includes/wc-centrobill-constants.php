@@ -45,6 +45,9 @@ const STATUS_SUCCESS = 'success';
 const STATUS_CONFIRMED = 'confirmed';
 const STATUS_FAIL = 'fail';
 
+const METADATA_SOURCE_CARTFLOWS = 'cartflows';
+const CARTFLOWS_IPN_WAIT_SECONDS = 15;
+
 const ACTION_CHARGE = 'charge';
 const ACTION_REDIRECT = 'redirect';
 const ACTION_CREDIT = 'credit';

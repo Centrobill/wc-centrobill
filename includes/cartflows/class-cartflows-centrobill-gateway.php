@@ -62,9 +62,9 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
                 return true;
             }
 
-            // Fallback for the IPN race (consumer meta not persisted yet): the order was
-            // paid via a Centrobill gateway, and we can resolve the consumer at charge time
-            return $this->is_centrobill_order($order) && !empty($order->get_billing_email());
+            return $this->is_centrobill_order($order)
+                && $order->is_paid()
+                && $order->get_customer_id() > 0;
         }
 
         /**
@@ -98,13 +98,17 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
             }
 
             if (!$this->has_token($order)) {
+                $this->wait_for_ipn($order);
+            }
+
+            if (!$this->has_token($order)) {
                 $this->log('No stored consumer found, cannot process offer.');
 
                 return false;
             }
 
             $metadata = [
-                'source' => 'cartflows',
+                'source' => METADATA_SOURCE_CARTFLOWS,
                 'offer_type' => $this->get_offer_type($stepId),
                 'offer_step_id' => (int)$stepId,
             ];
@@ -255,6 +259,36 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
             $type = $stepId ? (string)get_post_meta((int)$stepId, 'wcf-step-type', true) : '';
 
             return in_array($type, ['upsell', 'downsell'], true) ? $type : '';
+        }
+
+        /**
+         * The buyer can reach the offer before the parent order's IPN (it brings the consumer and
+         * marks the order paid).
+         *
+         * @param WC_Order $order
+         *
+         * @return void
+         */
+        private function wait_for_ipn(WC_Order $order)
+        {
+            if (!$this->is_centrobill_order($order) || $order->is_paid()) {
+                return;
+            }
+
+            $this->log(sprintf('Order #%s: waiting for the IPN before charging the offer.', $order->get_id()));
+
+            for ($second = 1; $second <= CARTFLOWS_IPN_WAIT_SECONDS; $second++) {
+                sleep(1);
+                $order->read_meta_data(true);
+
+                if (!empty($order->get_meta(META_DATA_CB_USER))) {
+                    $this->log(sprintf('Order #%s: IPN received after %d s.', $order->get_id(), $second));
+
+                    return;
+                }
+            }
+
+            $this->log(sprintf('Order #%s: no IPN within %d s.', $order->get_id(), CARTFLOWS_IPN_WAIT_SECONDS));
         }
 
         /**

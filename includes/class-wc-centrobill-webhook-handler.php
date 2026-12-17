@@ -34,7 +34,9 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
                 } elseif (!$this->isCentrobillOrder($order)) {
                     $result['error'] = IPN_ERROR_NOT_CENTROBILL_ORDER;
                 } else {
-                    if ($this->isRefundCallback($data)) {
+                    if ($this->isCartflowsOfferCallback($data)) {
+                        $this->processCartflowsOfferCallback($order, $data);
+                    } elseif ($this->isRefundCallback($data)) {
                         $this->processRefundCallback($order, $data);
                     } else {
                         $this->processPaymentCallback($order, $data);
@@ -61,8 +63,7 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          */
         private function processPaymentCallback(WC_Order $order, array $data)
         {
-            $isSuccessful = (int)$data['payment']['code'] === RESULT_CODE_SUCCESS
-                && $data['payment']['status'] === STATUS_SUCCESS;
+            $isSuccessful = $this->isSuccessfulCallback($data);
             $transactionId = !empty($data['payment']['transactionId']) ? (string)$data['payment']['transactionId'] : '';
 
             if (!$isSuccessful) {
@@ -109,6 +110,46 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          *
          * @return bool
          */
+        private function isCartflowsOfferCallback(array $data)
+        {
+            return isset($data['metadata']['source']) && $data['metadata']['source'] === METADATA_SOURCE_CARTFLOWS;
+        }
+
+        /**
+         * A CartFlows offer is its own transaction, so record it on the parent order without touching the
+         * parent's status, transaction id or consumer.
+         *
+         * @param WC_Order $order
+         * @param array $data
+         *
+         * @return void
+         */
+        private function processCartflowsOfferCallback(WC_Order $order, array $data)
+        {
+            $isSuccessful = $this->isSuccessfulCallback($data);
+
+            if ($this->isRefundCallback($data)) {
+                $message = $isSuccessful
+                    ? __('CartFlows offer refund processed (transaction %s). %s', 'woocommerce-gateway-centrobill')
+                    : __('CartFlows offer refund failed (transaction %s). %s', 'woocommerce-gateway-centrobill');
+            } else {
+                $message = $isSuccessful
+                    ? __('CartFlows offer payment approved (transaction %s). %s', 'woocommerce-gateway-centrobill')
+                    : __('CartFlows offer payment failed (transaction %s). %s', 'woocommerce-gateway-centrobill');
+            }
+
+            $transactionId = !empty($data['payment']['transactionId']) && is_scalar($data['payment']['transactionId'])
+                ? (string)$data['payment']['transactionId']
+                : '';
+
+            $order->add_order_note(sprintf($message, $transactionId, $this->getDescription($data)));
+        }
+
+        /**
+         * @param array $data
+         *
+         * @return bool
+         */
         private function isRefundCallback(array $data)
         {
             return isset($data['payment']['action']) && $data['payment']['action'] === ACTION_CREDIT;
@@ -122,8 +163,7 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          */
         private function processRefundCallback(WC_Order $order, array $data)
         {
-            $isSuccessful = (int)$data['payment']['code'] === RESULT_CODE_SUCCESS
-                && isset($data['payment']['status']) && $data['payment']['status'] === STATUS_SUCCESS;
+            $isSuccessful = $this->isSuccessfulCallback($data);
 
             if (!$isSuccessful) {
                 $order->add_order_note(sprintf(
@@ -140,6 +180,18 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
             } elseif (!$order->has_status(WC_STATUS_REFUNDED)) {
                 $order->update_status(WC_STATUS_REFUNDED);
             }
+        }
+
+        /**
+         * @param array $data
+         *
+         * @return bool
+         */
+        private function isSuccessfulCallback(array $data)
+        {
+            return isset($data['payment']['code'], $data['payment']['status'])
+                && (int)$data['payment']['code'] === RESULT_CODE_SUCCESS
+                && $data['payment']['status'] === STATUS_SUCCESS;
         }
 
         /**
