@@ -18,31 +18,34 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
                 return;
             }
 
-            wc_centrobill()->logger->info('[IPN] Callback received', $callback);
             $result = ['result' => RESULT_NOK];
             $httpCode = HTTP_STATUS_OK;
 
             try {
                 $data = json_decode($callback, true);
-                $order = !empty($data['metadata']['wp_order_id']) ? wc_get_order($data['metadata']['wp_order_id']) : false;
 
                 if (!$this->isValidSignature($data)) {
                     $httpCode = HTTP_STATUS_UNAUTHORIZED;
                     $result['error'] = IPN_ERROR_INVALID_SIGNATURE;
-                } elseif (!$order instanceof WC_Order) {
-                    $result['error'] = IPN_ERROR_EMPTY_ORDER_ID;
-                } elseif (!$this->isCentrobillOrder($order)) {
-                    $result['error'] = IPN_ERROR_NOT_CENTROBILL_ORDER;
                 } else {
-                    if ($this->isCartflowsOfferCallback($data)) {
-                        $this->processCartflowsOfferCallback($order, $data);
-                    } elseif ($this->isRefundCallback($data)) {
-                        $this->processRefundCallback($order, $data);
-                    } else {
-                        $this->processPaymentCallback($order, $data);
-                    }
+                    wc_centrobill()->logger->info('[IPN] Callback received', $callback);
+                    $order = !empty($data['metadata']['wp_order_id']) ? wc_get_order($data['metadata']['wp_order_id']) : false;
 
-                    $result['result'] = RESULT_OK;
+                    if (!$order instanceof WC_Order) {
+                        $result['error'] = IPN_ERROR_EMPTY_ORDER_ID;
+                    } elseif (!$this->isCentrobillOrder($order)) {
+                        $result['error'] = IPN_ERROR_NOT_CENTROBILL_ORDER;
+                    } else {
+                        if ($this->isCartflowsOfferCallback($data)) {
+                            $this->processCartflowsOfferCallback($order, $data);
+                        } elseif ($this->isRefundCallback($data)) {
+                            $this->processRefundCallback($order, $data);
+                        } else {
+                            $this->processPaymentCallback($order, $data);
+                        }
+
+                        $result['result'] = RESULT_OK;
+                    }
                 }
             } catch (Exception $e) {
                 $result['error'] = $e->getMessage();

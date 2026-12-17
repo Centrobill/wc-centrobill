@@ -279,9 +279,10 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
 
             for ($second = 1; $second <= CARTFLOWS_IPN_WAIT_SECONDS; $second++) {
                 sleep(1);
+                $order->get_data_store()->read($order);
                 $order->read_meta_data(true);
 
-                if (!empty($order->get_meta(META_DATA_CB_USER))) {
+                if (!empty($order->get_meta(META_DATA_CB_USER)) || $order->is_paid() || $order->has_status(WC_STATUS_FAILED)) {
                     $this->log(sprintf('Order #%s: IPN received after %d s.', $order->get_id(), $second));
 
                     return;
