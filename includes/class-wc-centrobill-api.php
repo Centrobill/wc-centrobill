@@ -127,6 +127,10 @@ if (!class_exists('WC_Centrobill_Api')) {
                 $params['authorEmail'] = $authorEmail;
             }
 
+            if (!ctype_digit((string)$transactionId)) {
+                throw new WC_Centrobill_Exception('Invalid transaction ID.');
+            }
+
             $response = $this->request($params, sprintf('%s/%s/credit', API_ENDPOINT_PAYMENT, $transactionId));
             wc_centrobill()->logger->info('[API] Refund response', $response);
 
@@ -307,7 +311,7 @@ if (!class_exists('WC_Centrobill_Api')) {
                 ],
                 'consumer' => $this->prepareConsumerData($order),
                 'url' => [
-                    'ipnUrl' => wc_centrobill_get_ipn_url($this->settings),
+                    'ipnUrl' => wc_centrobill_get_ipn_url(),
                     'redirectUrl' => $order->get_checkout_order_received_url(),
                 ],
                 'metadata' => [
@@ -377,7 +381,7 @@ if (!class_exists('WC_Centrobill_Api')) {
                         ],
                     ],
                     'url' => [
-                        'ipnUrl' => wc_centrobill_get_ipn_url($this->settings),
+                        'ipnUrl' => wc_centrobill_get_ipn_url(),
                         'redirectUrl' => $order->get_checkout_order_received_url(),
                     ],
                 ],

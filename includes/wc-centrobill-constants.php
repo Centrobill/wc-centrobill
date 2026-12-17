@@ -5,6 +5,7 @@ defined('ABSPATH') || exit();
 const HTTP_STATUS_OK = 200;
 const HTTP_STATUS_CREATED = 201;
 const HTTP_STATUS_BAD_REQUEST = 400;
+const HTTP_STATUS_UNAUTHORIZED = 401;
 
 const RESULT_CODE_SUCCESS = 0;
 const RESULT_OK = 'OK';
@@ -38,22 +39,11 @@ const SKU_TYPE_FREE_TRIAL = 'free_trial';
 
 const SKU_TITLE_MAX_LENGTH = 64;
 
-const MODE_SALE = 'sale';
-const MODE_AUTH = 'auth';
-const MODE_TEST = 'test';
-const MODE_REFUND = 'refund';
 const MODE_PARTIAL_REFUND = 'partial_refund';
-const MODE_VOID = 'void';
 
 const STATUS_SUCCESS = 'success';
 const STATUS_CONFIRMED = 'confirmed';
 const STATUS_FAIL = 'fail';
-
-const STATUS_SHIPPED = 'shipped';
-const STATUS_SUCCESSFUL = 'successful';
-const STATUS_DECLINED = 'declined';
-const STATUS_FAILED = 'failed';
-const STATUS_REFUNDED = 'refunded';
 
 const ACTION_CHARGE = 'charge';
 const ACTION_REDIRECT = 'redirect';
@@ -89,6 +79,7 @@ const SETTING_VALUE_NO = 'no';
 const TRANSIENT_KEY_PM = 'centrobill_pm_%s';
 const OPTION_PM_CACHE_VERSION = 'centrobill_pm_cache_version';
 
-const IPN_MESSAGE_UNPROCESSABLE_STATUS = 'Unprocessable status';
+const IPN_SIGNATURE_HEADER = 'HTTP_X_SIGNATURE';
 const IPN_ERROR_EMPTY_ORDER_ID = 'Empty order_id';
 const IPN_ERROR_INVALID_SIGNATURE = 'Invalid signature';
+const IPN_ERROR_NOT_CENTROBILL_ORDER = 'Order is not paid with CentroBill';
