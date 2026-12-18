@@ -9,7 +9,7 @@
  * License:         GPL v3 or later
  * License URI:     https://www.gnu.org/licenses/gpl-3.0.html
  * WC requires at least: 3.5
- * WC tested up to: 11.3
+ * WC tested up to: 11.4
  */
 defined('ABSPATH') || exit;
 
