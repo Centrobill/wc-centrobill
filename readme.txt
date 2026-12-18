@@ -2,10 +2,10 @@
 Contributors: centrobill
 Tags: woocommerce, centrobill, payment gateway, online payment, credit card, sepa
 Requires at least: 5.1
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 5.6
 WC requires at least: 3.5
-WC tested up to: 11.3
+WC tested up to: 11.4
 Stable tag: 2.7.0
 License: GPL v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -39,7 +39,7 @@ Please go to the site [centrobill.com](https://centrobill.com/home#contactus) to
 
 == Installation ==
 Verify that you are running the latest version of WordPress and WooCommerce.
-Plugin requires at least WordPress 5.1 & WooCommerce 3.5, and has been tested to work with versions up to: WP 7.1 & WooCommerce 11.3.
+Plugin requires at least WordPress 5.1 & WooCommerce 3.5, and has been tested to work with versions up to: WP 7.2 & WooCommerce 11.4.
 The CentroBill payment methods are available only on the classic checkout page (the `[woocommerce_checkout]` shortcode). The block-based Checkout is not supported yet. [How to switch to the classic checkout](https://woocommerce.com/document/woocommerce-store-editing/customizing-cart-and-checkout/).
 
 = Automatic installation =
@@ -122,9 +122,10 @@ Just in case, WooCommerce detailed manual about the tax setup is available by fo
 8. Tax. Product data.
 
 == Changelog ==
-= 2.7.0 - 2026-12-15 =
+= 2.7.0 - 2026-12-18 =
 * Add - "Product name for multi-item orders" setting: a template with {order_number} and {items_count} sent as the product name when a one-time order has more than one product.
 * Fix - Admin notices about the Credit Cards settings now update right after saving.
+* Update - Tested up to WordPress 7.2 and WooCommerce 11.4.
 
 = 2.6.0 - 2026-11-16 =
 * Update - All requests now go through the Centrobill API and the legacy epayment endpoint is no longer used.
