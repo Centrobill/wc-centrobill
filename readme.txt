@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 5.6
 WC requires at least: 3.5
 WC tested up to: 11.4
-Stable tag: 2.7.0
+Stable tag: 2.8.0
 License: GPL v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -122,6 +122,15 @@ Just in case, WooCommerce detailed manual about the tax setup is available by fo
 8. Tax. Product data.
 
 == Changelog ==
+= 2.8.0 - 2026-12-22 =
+* Security - IPN notifications with a missing or invalid x-signature header are now rejected with HTTP 401.
+* Security - IPN notifications are accepted only for orders paid with CentroBill.
+* Security - The legacy XML IPN format is no longer accepted.
+* Security - CartFlows offers are charged only when the order's own payment is confirmed.
+* Fix - Failed payment notifications now add an order note instead of marking an already paid order as failed.
+* Fix - CartFlows offer notifications now add an order note instead of changing the parent order's status, transaction or consumer.
+* Update - CartFlows offers accepted before the order's IPN arrives now wait up to 15 seconds for it.
+
 = 2.7.0 - 2026-12-18 =
 * Add - "Product name for multi-item orders" setting: a template with {order_number} and {items_count} sent as the product name when a one-time order has more than one product.
 * Fix - Admin notices about the Credit Cards settings now update right after saving.
@@ -142,17 +151,12 @@ Just in case, WooCommerce detailed manual about the tax setup is available by fo
 = 2.4.1 - 2026-08-11 =
 * Update - Show a clear, field-specific message at checkout when the gateway rejects a payment with validation errors instead of a generic gateway error.
 
-= 2.4.0 - 2026-08-06 =
-* Add - Credit Card (Hosted) payment method that redirects the customer to the provider's hosted payment page (cc_token).
-* Update - Reorganised the Credit Cards settings tab into "Account settings" and "Centrobill payment page" sections, and clarified the enable label.
-
-= 2.3.0 - 2026-07-29 =
-* Add - One-click upsell/downsell support for CartFlows Pro offer steps (charges the stored customer via MIT).
-* Update - Debug logs now attach the payload as structured context on each entry instead of appending it to the message text.
-
 [See changelog for all versions](https://raw.githubusercontent.com/Centrobill/wc-centrobill/master/changelog.txt)
 
 == Upgrade Notice ==
+= 2.8.0 =
+Payment notifications (IPN) now require a valid signature. Make sure the Authentication key in the plugin settings matches the one in your CentroBill account, otherwise orders will not be updated after payment.
+
 = 2.0.5 =
 * Updated readme.txt
 

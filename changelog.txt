@@ -1,4 +1,13 @@
 *** Changelog ***
+= 2.8.0 - 2026-12-22 =
+* Security - IPN notifications with a missing or invalid x-signature header are now rejected with HTTP 401.
+* Security - IPN notifications are accepted only for orders paid with CentroBill.
+* Security - The legacy XML IPN format is no longer accepted.
+* Security - CartFlows offers are charged only when the order's own payment is confirmed.
+* Fix - Failed payment notifications now add an order note instead of marking an already paid order as failed.
+* Fix - CartFlows offer notifications now add an order note instead of changing the parent order's status, transaction or consumer.
+* Update - CartFlows offers accepted before the order's IPN arrives now wait up to 15 seconds for it.
+
 = 2.7.0 - 2026-12-18 =
 * Add - "Product name for multi-item orders" setting: a template with {order_number} and {items_count} sent as the product name when a one-time order has more than one product.
 * Fix - Admin notices about the Credit Cards settings now update right after saving.
