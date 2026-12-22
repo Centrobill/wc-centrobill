@@ -28,23 +28,31 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
                     $httpCode = HTTP_STATUS_UNAUTHORIZED;
                     $result['error'] = IPN_ERROR_INVALID_SIGNATURE;
                 } else {
+                    $result['version'] = WC_CENTROBILL_VERSION;
                     wc_centrobill()->logger->info('[IPN] Callback received', $callback);
-                    $order = !empty($data['metadata']['wp_order_id']) ? wc_get_order($data['metadata']['wp_order_id']) : false;
+                    $orderId = isset($data['metadata']['wp_order_id']) ? $data['metadata']['wp_order_id'] : null;
+                    $order = !empty($orderId) ? wc_get_order($orderId) : false;
 
-                    if (!$order instanceof WC_Order) {
+                    if (empty($orderId)) {
                         $result['error'] = IPN_ERROR_EMPTY_ORDER_ID;
+                    } elseif (!$order instanceof WC_Order) {
+                        $result['error'] = IPN_ERROR_ORDER_NOT_FOUND;
                     } elseif (!$this->isCentrobillOrder($order)) {
                         $result['error'] = IPN_ERROR_NOT_CENTROBILL_ORDER;
                     } else {
+                        $previousStatus = $order->get_status();
+
                         if ($this->isCartflowsOfferCallback($data)) {
-                            $this->processCartflowsOfferCallback($order, $data);
+                            $action = $this->processCartflowsOfferCallback($order, $data);
                         } elseif ($this->isRefundCallback($data)) {
-                            $this->processRefundCallback($order, $data);
+                            $action = $this->processRefundCallback($order, $data);
                         } else {
-                            $this->processPaymentCallback($order, $data);
+                            $action = $this->processPaymentCallback($order, $data);
                         }
 
                         $result['result'] = RESULT_OK;
+                        $result['action'] = $action;
+                        $result['order'] = $this->getOrderSummary($order, $previousStatus);
                     }
                 }
             } catch (Exception $e) {
@@ -62,7 +70,7 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          * @param WC_Order $order
          * @param array $data
          *
-         * @return void
+         * @return string
          */
         private function processPaymentCallback(WC_Order $order, array $data)
         {
@@ -70,15 +78,15 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
             $transactionId = !empty($data['payment']['transactionId']) ? (string)$data['payment']['transactionId'] : '';
 
             if (!$isSuccessful) {
-                // Another attempt of an already paid order must not roll the order back.
-                if ($order->is_paid()) {
+                // Another attempt of an already paid or refunded order must not roll the order back.
+                if ($order->is_paid() || $order->has_status(WC_STATUS_REFUNDED)) {
                     $order->add_order_note(sprintf(
-                        __('Ignored a failed payment notification for a paid order (transaction %s). %s', 'woocommerce-gateway-centrobill'),
+                        __('Ignored a failed payment notification for an order that is already paid or refunded (transaction %s). %s', 'woocommerce-gateway-centrobill'),
                         $transactionId,
                         $this->getDescription($data)
                     ));
 
-                    return;
+                    return IPN_ACTION_PAYMENT_IGNORED;
                 }
 
                 $order->update_status(
@@ -86,7 +94,18 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
                     __(sprintf('Payment failed. %s', $this->getDescription($data)), 'woocommerce-gateway-centrobill')
                 );
 
-                return;
+                return IPN_ACTION_PAYMENT_FAILED;
+            }
+
+            // A repeated or late success notification must not reopen a refunded order.
+            if ($order->has_status(WC_STATUS_REFUNDED)) {
+                $order->add_order_note(sprintf(
+                    __('Ignored a successful payment notification for a refunded order (transaction %s). %s', 'woocommerce-gateway-centrobill'),
+                    $transactionId,
+                    $this->getDescription($data)
+                ));
+
+                return IPN_ACTION_PAYMENT_SUCCESS_IGNORED;
             }
 
             if ($transactionId !== '') {
@@ -106,6 +125,8 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
             }
             $order->update_status($status);
             wc_empty_cart();
+
+            return IPN_ACTION_PAYMENT_SUCCEEDED;
         }
 
         /**
@@ -125,7 +146,7 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          * @param WC_Order $order
          * @param array $data
          *
-         * @return void
+         * @return string
          */
         private function processCartflowsOfferCallback(WC_Order $order, array $data)
         {
@@ -146,6 +167,8 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
                 : '';
 
             $order->add_order_note(sprintf($message, $transactionId, $this->getDescription($data)));
+
+            return IPN_ACTION_CARTFLOWS_OFFER;
         }
 
         /**
@@ -162,7 +185,7 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          * @param WC_Order $order
          * @param array $data
          *
-         * @return void
+         * @return string
          */
         private function processRefundCallback(WC_Order $order, array $data)
         {
@@ -174,15 +197,22 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
                     $this->getDescription($data)
                 ));
 
-                return;
+                return IPN_ACTION_REFUND_FAILED;
             }
 
             $mode = isset($data['payment']['mode']) ? $data['payment']['mode'] : '';
             if ($mode === MODE_PARTIAL_REFUND) {
                 $order->add_order_note(__('CentroBill partial refund processed.', 'woocommerce-gateway-centrobill'));
-            } elseif (!$order->has_status(WC_STATUS_REFUNDED)) {
-                $order->update_status(WC_STATUS_REFUNDED);
+
+                return IPN_ACTION_PARTIAL_REFUND;
             }
+            if ($order->has_status(WC_STATUS_REFUNDED)) {
+                return IPN_ACTION_REFUND_IGNORED;
+            }
+
+            $order->update_status(WC_STATUS_REFUNDED);
+
+            return IPN_ACTION_REFUNDED;
         }
 
         /**
@@ -195,6 +225,24 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
             return isset($data['payment']['code'], $data['payment']['status'])
                 && (int)$data['payment']['code'] === RESULT_CODE_SUCCESS
                 && $data['payment']['status'] === STATUS_SUCCESS;
+        }
+
+        /**
+         * @param WC_Order $order
+         * @param string $previousStatus
+         *
+         * @return array
+         */
+        private function getOrderSummary(WC_Order $order, $previousStatus)
+        {
+            $datePaid = $order->get_date_paid();
+
+            return [
+                'status' => $order->get_status(),
+                'previous_status' => $previousStatus,
+                'date_paid' => $datePaid ? $datePaid->date('c') : null,
+                'created_via' => (string)$order->get_created_via(),
+            ];
         }
 
         /**

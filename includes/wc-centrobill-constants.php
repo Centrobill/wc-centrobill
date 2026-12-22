@@ -56,6 +56,7 @@ const WC_STATUS_COMPLETED = 'completed';
 const WC_STATUS_PROCESSING = 'processing';
 const WC_STATUS_FAILED = 'failed';
 const WC_STATUS_REFUNDED = 'refunded';
+const WC_STATUS_CANCELLED = 'cancelled';
 
 const META_DATA_CB_USER = '_cb_ustas';
 const META_DATA_CB_TRANSACTION_ID = '_cb_transaction_id';
@@ -84,5 +85,16 @@ const OPTION_PM_CACHE_VERSION = 'centrobill_pm_cache_version';
 
 const IPN_SIGNATURE_HEADER = 'HTTP_X_SIGNATURE';
 const IPN_ERROR_EMPTY_ORDER_ID = 'Empty order_id';
+const IPN_ERROR_ORDER_NOT_FOUND = 'Order not found';
 const IPN_ERROR_INVALID_SIGNATURE = 'Invalid signature';
 const IPN_ERROR_NOT_CENTROBILL_ORDER = 'Order is not paid with CentroBill';
+
+const IPN_ACTION_PAYMENT_SUCCEEDED = 'payment_succeeded';
+const IPN_ACTION_PAYMENT_FAILED = 'payment_failed';
+const IPN_ACTION_PAYMENT_IGNORED = 'payment_failure_ignored';
+const IPN_ACTION_PAYMENT_SUCCESS_IGNORED = 'payment_success_ignored';
+const IPN_ACTION_REFUNDED = 'refunded';
+const IPN_ACTION_PARTIAL_REFUND = 'partial_refund_note';
+const IPN_ACTION_REFUND_FAILED = 'refund_failed_note';
+const IPN_ACTION_REFUND_IGNORED = 'refund_already_applied';
+const IPN_ACTION_CARTFLOWS_OFFER = 'cartflows_offer_note';
