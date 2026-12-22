@@ -46,7 +46,7 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
         }
 
         /**
-         * Whether a stored payment method (consumer) is available for MIT.
+         * Whether the order is paid with CentroBill and its consumer can be charged (MIT).
          *
          * @param WC_Order $order
          *
@@ -54,17 +54,31 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
          */
         public function has_token($order)
         {
-            if (!$order instanceof WC_Order) {
+            if (!$order instanceof WC_Order || !$this->is_payment_confirmed($order)) {
                 return false;
             }
 
-            if (!empty($order->get_meta(META_DATA_CB_USER))) {
-                return true;
+            return !empty($order->get_meta(META_DATA_CB_USER)) || $order->get_customer_id() > 0;
+        }
+
+        /**
+         * The transaction id is stored only for a successful payment, possibly before the IPN
+         * marks the order paid.
+         *
+         * @param WC_Order $order
+         *
+         * @return bool
+         */
+        private function is_payment_confirmed(WC_Order $order)
+        {
+            if (
+                !$this->is_centrobill_order($order)
+                || $order->has_status([WC_STATUS_FAILED, WC_STATUS_REFUNDED, WC_STATUS_CANCELLED])
+            ) {
+                return false;
             }
 
-            // Fallback for the IPN race (consumer meta not persisted yet): the order was
-            // paid via a Centrobill gateway, and we can resolve the consumer at charge time
-            return $this->is_centrobill_order($order) && !empty($order->get_billing_email());
+            return $order->is_paid() || !empty($order->get_meta(META_DATA_CB_TRANSACTION_ID));
         }
 
         /**
@@ -98,13 +112,17 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
             }
 
             if (!$this->has_token($order)) {
-                $this->log('No stored consumer found, cannot process offer.');
+                $this->wait_for_ipn($order);
+            }
+
+            if (!$this->has_token($order)) {
+                $this->log('The order is not paid or has no stored consumer, cannot process offer.');
 
                 return false;
             }
 
             $metadata = [
-                'source' => 'cartflows',
+                'source' => METADATA_SOURCE_CARTFLOWS,
                 'offer_type' => $this->get_offer_type($stepId),
                 'offer_step_id' => (int)$stepId,
             ];
@@ -255,6 +273,37 @@ if (!class_exists('Cartflows_Pro_Gateway_Centrobill')) {
             $type = $stepId ? (string)get_post_meta((int)$stepId, 'wcf-step-type', true) : '';
 
             return in_array($type, ['upsell', 'downsell'], true) ? $type : '';
+        }
+
+        /**
+         * The buyer can reach the offer before the parent order's IPN (it brings the consumer and
+         * marks the order paid).
+         *
+         * @param WC_Order $order
+         *
+         * @return void
+         */
+        private function wait_for_ipn(WC_Order $order)
+        {
+            if (!$this->is_centrobill_order($order) || $order->is_paid() || $order->has_status([WC_STATUS_FAILED, WC_STATUS_REFUNDED, WC_STATUS_CANCELLED])) {
+                return;
+            }
+
+            $this->log(sprintf('Order #%s: waiting for the IPN before charging the offer.', $order->get_id()));
+
+            for ($second = 1; $second <= CARTFLOWS_IPN_WAIT_SECONDS; $second++) {
+                sleep(1);
+                $order->get_data_store()->read($order);
+                $order->read_meta_data(true);
+
+                if ($this->is_payment_confirmed($order) || $order->has_status(WC_STATUS_FAILED)) {
+                    $this->log(sprintf('Order #%s: IPN received after %d s.', $order->get_id(), $second));
+
+                    return;
+                }
+            }
+
+            $this->log(sprintf('Order #%s: no IPN within %d s.', $order->get_id(), CARTFLOWS_IPN_WAIT_SECONDS));
         }
 
         /**

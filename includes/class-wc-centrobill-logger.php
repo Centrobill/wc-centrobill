@@ -31,6 +31,9 @@ if (!class_exists('WC_Centrobill_Logger')) {
             'expirationMonth',
             'number',
             'cvv',
+            'iban',
+            'bic',
+            'cardHolder',
         ];
 
         /**
@@ -65,7 +68,7 @@ if (!class_exists('WC_Centrobill_Logger')) {
                 $logContext = ['source' => self::LOG_SOURCE];
             }
 
-            $message = (string)$message;
+            $message = self::stripLineBreaks((string)$message);
 
             // WooCommerce (< self::CONTEXT_IN_FILE_SINCE) does not write the context
             // to the log file, so append it to the message.
@@ -115,9 +118,10 @@ if (!class_exists('WC_Centrobill_Logger')) {
         }
 
         /**
-         * Sanitize a log context value: redact sensitive fields and decode the
-         * request body into structured data. Returns null when there is nothing
-         * to log, otherwise the value ready to hand to WC_Logger as context.
+         * Sanitize a log context value: turn objects and JSON strings (a request body, a raw IPN)
+         * into arrays, redact sensitive fields at any depth and strip line breaks.
+         * Returns null when there is nothing to log, otherwise the value ready to hand to
+         * WC_Logger as context.
          *
          * @param mixed $context
          *
@@ -129,33 +133,65 @@ if (!class_exists('WC_Centrobill_Logger')) {
                 return null;
             }
 
-            if (is_object($context)) {
-                $context = json_decode(json_encode($context), true);
+            return self::sanitizeValue(self::toArray($context));
+        }
+
+        /**
+         * @param mixed $value
+         *
+         * @return mixed
+         */
+        private static function sanitizeValue($value)
+        {
+            if (is_string($value)) {
+                return self::stripLineBreaks($value);
             }
 
-            if (!is_array($context)) {
-                return $context; // scalar (e.g. an exception message)
+            if (!is_array($value)) {
+                return $value;
             }
 
-            if (isset($context['body']) && is_string($context['body'])) {
-                $decoded = json_decode($context['body'], true);
+            $excluded = array_map('strtolower', self::$excludedParams);
+            foreach ($value as $key => $item) {
+                if (is_string($key) && in_array(strtolower($key), $excluded, true)) {
+                    $value[$key] = '';
+                } else {
+                    $value[$key] = self::sanitizeValue($key === 'body' ? self::toArray($item) : $item);
+                }
+            }
+
+            return $value;
+        }
+
+        /**
+         * @param mixed $value
+         *
+         * @return mixed an array for an object or a JSON object/array string, the value otherwise
+         */
+        private static function toArray($value)
+        {
+            if (is_object($value)) {
+                $value = json_encode($value);
+            }
+
+            if (is_string($value)) {
+                $decoded = json_decode($value, true);
                 if (is_array($decoded)) {
-                    $context['body'] = $decoded;
+                    return $decoded;
                 }
             }
 
-            foreach (self::$excludedParams as $excludedParam) {
-                if (array_key_exists($excludedParam, $context)) {
-                    $context[$excludedParam] = '';
-                }
+            return $value;
+        }
 
-                if (isset($context['body']) && is_array($context['body'])
-                    && array_key_exists($excludedParam, $context['body'])) {
-                    $context['body'][$excludedParam] = '';
-                }
-            }
-
-            return $context;
+        /**
+         * @param string $value
+         *
+         * @return string
+         */
+        private static function stripLineBreaks($value)
+        {
+            return str_replace(["\r\n", "\r", "\n"], ' ', $value);
         }
     }
 }

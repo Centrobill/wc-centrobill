@@ -113,12 +113,10 @@ function wc_centrobill_is_api_ipn($data) {
 }
 
 /**
- * @param array $data
  * @return string
  */
-function wc_centrobill_get_ipn_url(array $data = []) {
-    return !empty($data['ipn_url']) ?
-        $data['ipn_url'] : trailingslashit(get_home_url()) . '?wc-api=wc_gateway_centrobill';
+function wc_centrobill_get_ipn_url() {
+    return trailingslashit(get_home_url()) . '?wc-api=wc_gateway_centrobill';
 }
 
 /**

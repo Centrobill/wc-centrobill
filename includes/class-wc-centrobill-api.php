@@ -89,7 +89,7 @@ if (!class_exists('WC_Centrobill_Api')) {
                 $this->preparePaymentRequestParams(
                     [
                         'type' => PAYMENT_TYPE_CONSUMER,
-                        'value' => $this->getConsumer($order->get_id()),
+                        'value' => $this->getConsumer($order),
                     ],
                     $order,
                     $amount,
@@ -125,6 +125,10 @@ if (!class_exists('WC_Centrobill_Api')) {
 
             if (!empty($authorEmail)) {
                 $params['authorEmail'] = $authorEmail;
+            }
+
+            if (!ctype_digit((string)$transactionId)) {
+                throw new WC_Centrobill_Exception('Invalid transaction ID.');
             }
 
             $response = $this->request($params, sprintf('%s/%s/credit', API_ENDPOINT_PAYMENT, $transactionId));
@@ -307,7 +311,7 @@ if (!class_exists('WC_Centrobill_Api')) {
                 ],
                 'consumer' => $this->prepareConsumerData($order),
                 'url' => [
-                    'ipnUrl' => wc_centrobill_get_ipn_url($this->settings),
+                    'ipnUrl' => wc_centrobill_get_ipn_url(),
                     'redirectUrl' => $order->get_checkout_order_received_url(),
                 ],
                 'metadata' => [
@@ -377,7 +381,7 @@ if (!class_exists('WC_Centrobill_Api')) {
                         ],
                     ],
                     'url' => [
-                        'ipnUrl' => wc_centrobill_get_ipn_url($this->settings),
+                        'ipnUrl' => wc_centrobill_get_ipn_url(),
                         'redirectUrl' => $order->get_checkout_order_received_url(),
                     ],
                 ],
@@ -474,16 +478,20 @@ if (!class_exists('WC_Centrobill_Api')) {
          * The id is stored on the order from the /payment response or the IPN. For orders
          * without it the consumer is resolved via the API and cached on the order.
          *
-         * @param int $orderId
+         * @param int|WC_Order $orderId
          *
          * @return string
          * @throws WC_Centrobill_Exception
          */
         private function getConsumer($orderId)
         {
-            $order = wc_get_order($orderId);
+            // A CartFlows offer may have just re-read the meta the IPN saved,
+            // while wc_get_order() would return the cached copy.
+            $order = $orderId instanceof WC_Order ? $orderId : wc_get_order($orderId);
             if (!$order instanceof WC_Order) {
-                throw new WC_Centrobill_Exception(sprintf('Order #%s not found, cannot resolve the consumer.', $orderId));
+                throw new WC_Centrobill_Exception(
+                    sprintf('Order #%s not found, cannot resolve the consumer.', is_scalar($orderId) ? $orderId : '')
+                );
             }
 
             if ($consumerId = $order->get_meta(META_DATA_CB_USER)) {

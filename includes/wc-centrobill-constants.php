@@ -5,6 +5,7 @@ defined('ABSPATH') || exit();
 const HTTP_STATUS_OK = 200;
 const HTTP_STATUS_CREATED = 201;
 const HTTP_STATUS_BAD_REQUEST = 400;
+const HTTP_STATUS_UNAUTHORIZED = 401;
 
 const RESULT_CODE_SUCCESS = 0;
 const RESULT_OK = 'OK';
@@ -38,22 +39,14 @@ const SKU_TYPE_FREE_TRIAL = 'free_trial';
 
 const SKU_TITLE_MAX_LENGTH = 64;
 
-const MODE_SALE = 'sale';
-const MODE_AUTH = 'auth';
-const MODE_TEST = 'test';
-const MODE_REFUND = 'refund';
 const MODE_PARTIAL_REFUND = 'partial_refund';
-const MODE_VOID = 'void';
 
 const STATUS_SUCCESS = 'success';
 const STATUS_CONFIRMED = 'confirmed';
 const STATUS_FAIL = 'fail';
 
-const STATUS_SHIPPED = 'shipped';
-const STATUS_SUCCESSFUL = 'successful';
-const STATUS_DECLINED = 'declined';
-const STATUS_FAILED = 'failed';
-const STATUS_REFUNDED = 'refunded';
+const METADATA_SOURCE_CARTFLOWS = 'cartflows';
+const CARTFLOWS_IPN_WAIT_SECONDS = 15;
 
 const ACTION_CHARGE = 'charge';
 const ACTION_REDIRECT = 'redirect';
@@ -63,6 +56,7 @@ const WC_STATUS_COMPLETED = 'completed';
 const WC_STATUS_PROCESSING = 'processing';
 const WC_STATUS_FAILED = 'failed';
 const WC_STATUS_REFUNDED = 'refunded';
+const WC_STATUS_CANCELLED = 'cancelled';
 
 const META_DATA_CB_USER = '_cb_ustas';
 const META_DATA_CB_TRANSACTION_ID = '_cb_transaction_id';
@@ -89,6 +83,18 @@ const SETTING_VALUE_NO = 'no';
 const TRANSIENT_KEY_PM = 'centrobill_pm_%s';
 const OPTION_PM_CACHE_VERSION = 'centrobill_pm_cache_version';
 
-const IPN_MESSAGE_UNPROCESSABLE_STATUS = 'Unprocessable status';
+const IPN_SIGNATURE_HEADER = 'HTTP_X_SIGNATURE';
 const IPN_ERROR_EMPTY_ORDER_ID = 'Empty order_id';
+const IPN_ERROR_ORDER_NOT_FOUND = 'Order not found';
 const IPN_ERROR_INVALID_SIGNATURE = 'Invalid signature';
+const IPN_ERROR_NOT_CENTROBILL_ORDER = 'Order is not paid with CentroBill';
+
+const IPN_ACTION_PAYMENT_SUCCEEDED = 'payment_succeeded';
+const IPN_ACTION_PAYMENT_FAILED = 'payment_failed';
+const IPN_ACTION_PAYMENT_IGNORED = 'payment_failure_ignored';
+const IPN_ACTION_PAYMENT_SUCCESS_IGNORED = 'payment_success_ignored';
+const IPN_ACTION_REFUNDED = 'refunded';
+const IPN_ACTION_PARTIAL_REFUND = 'partial_refund_note';
+const IPN_ACTION_REFUND_FAILED = 'refund_failed_note';
+const IPN_ACTION_REFUND_IGNORED = 'refund_already_applied';
+const IPN_ACTION_CARTFLOWS_OFFER = 'cartflows_offer_note';

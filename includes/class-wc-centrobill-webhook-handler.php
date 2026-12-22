@@ -9,69 +9,51 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
     class WC_Centrobill_Webhook_Handler
     {
         /**
-         * @throws WC_Centrobill_Exception
+         * @return void
          */
         public function process()
         {
-            if (!$this->isValidIPN()) {
+            $callback = file_get_contents('php://input');
+            if (!wc_centrobill_is_api_ipn($callback)) {
                 return;
             }
 
-            if (!empty($_REQUEST['ipn'])) {
-                $this->processXml($_REQUEST['ipn']);
-            } else {
-                $this->processJson(file_get_contents('php://input'));
-            }
-        }
-
-        /**
-         * @return bool
-         */
-        private function isValidIPN()
-        {
-            return !empty($_REQUEST['ipn']) || wc_centrobill_is_api_ipn(file_get_contents('php://input'));
-        }
-
-        /**
-         * @param string $callback
-         */
-        private function processJson($callback)
-        {
-            wc_centrobill()->logger->info('[IPN] Callback received', $callback);
             $result = ['result' => RESULT_NOK];
+            $httpCode = HTTP_STATUS_OK;
 
             try {
                 $data = json_decode($callback, true);
-                if (!empty($data['metadata']['wp_order_id']) && ($order = wc_get_order($data['metadata']['wp_order_id']))) {
-                    if ($this->isRefundCallback($data)) {
-                        $this->processRefundCallback($order, $data);
-                    } else {
-                        if ((int)$data['payment']['code'] === RESULT_CODE_SUCCESS && $data['payment']['status'] === STATUS_SUCCESS) {
-                            $status = WC_STATUS_COMPLETED;
-                            foreach ($order->get_items() as $product) {
-                                if (!$product->get_product()->is_downloadable() && !$product->get_product()->is_virtual()) {
-                                    $status = WC_STATUS_PROCESSING;
-                                    break;
-                                }
-                            }
-                            $order->update_status($status);
-                            wc_empty_cart();
-                        } else {
-                            $order->update_status(WC_STATUS_FAILED, __(sprintf('Payment failed. %s', $data['payment']['description']), 'woocommerce-gateway-centrobill'));
-                        }
 
-                        $order->update_meta_data(META_DATA_CB_USER, $data['consumer']['id']);
-                        $order->update_meta_data(META_DATA_CB_TRANSACTION_ID, $data['payment']['transactionId']);
-                        if (!empty($data['payment']['transactionId'])) {
-                            $order->set_transaction_id($data['payment']['transactionId']);
-                        }
-                        $order->save();
-                    }
-
-                    $result['result'] = RESULT_OK;
-                    $result['order_details'] = $order->get_data();
+                if (!$this->isValidSignature($data)) {
+                    $httpCode = HTTP_STATUS_UNAUTHORIZED;
+                    $result['error'] = IPN_ERROR_INVALID_SIGNATURE;
                 } else {
-                    $result['error'] = IPN_ERROR_EMPTY_ORDER_ID;
+                    $result['version'] = WC_CENTROBILL_VERSION;
+                    wc_centrobill()->logger->info('[IPN] Callback received', $callback);
+                    $orderId = isset($data['metadata']['wp_order_id']) ? $data['metadata']['wp_order_id'] : null;
+                    $order = !empty($orderId) ? wc_get_order($orderId) : false;
+
+                    if (empty($orderId)) {
+                        $result['error'] = IPN_ERROR_EMPTY_ORDER_ID;
+                    } elseif (!$order instanceof WC_Order) {
+                        $result['error'] = IPN_ERROR_ORDER_NOT_FOUND;
+                    } elseif (!$this->isCentrobillOrder($order)) {
+                        $result['error'] = IPN_ERROR_NOT_CENTROBILL_ORDER;
+                    } else {
+                        $previousStatus = $order->get_status();
+
+                        if ($this->isCartflowsOfferCallback($data)) {
+                            $action = $this->processCartflowsOfferCallback($order, $data);
+                        } elseif ($this->isRefundCallback($data)) {
+                            $action = $this->processRefundCallback($order, $data);
+                        } else {
+                            $action = $this->processPaymentCallback($order, $data);
+                        }
+
+                        $result['result'] = RESULT_OK;
+                        $result['action'] = $action;
+                        $result['order'] = $this->getOrderSummary($order, $previousStatus);
+                    }
                 }
             } catch (Exception $e) {
                 $result['error'] = $e->getMessage();
@@ -79,117 +61,114 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
 
             wc_centrobill()->logger->info('[IPN] Response', $result);
 
-            http_response_code(200);
+            http_response_code($httpCode);
             echo json_encode($result);
             exit;
         }
 
         /**
-         * @param string $callback
+         * @param WC_Order $order
+         * @param array $data
          *
-         * @throws WC_Centrobill_Exception
+         * @return string
          */
-        private function processXml($callback)
+        private function processPaymentCallback(WC_Order $order, array $data)
         {
-            $settings = get_option('woocommerce_centrobill_settings', []);
-            if (empty($authKey = $settings[SETTING_KEY_AUTH_KEY])) {
-                throw new WC_Centrobill_Exception('Authentication key is missing.');
-            }
+            $isSuccessful = $this->isSuccessfulCallback($data);
+            $transactionId = !empty($data['payment']['transactionId']) ? (string)$data['payment']['transactionId'] : '';
 
-            wc_centrobill()->logger->info('[IPN] Callback received', $callback);
-            $result = ['result' => RESULT_NOK];
+            if (!$isSuccessful) {
+                // Another attempt of an already paid or refunded order must not roll the order back.
+                if ($order->is_paid() || $order->has_status(WC_STATUS_REFUNDED)) {
+                    $order->add_order_note(sprintf(
+                        __('Ignored a failed payment notification for an order that is already paid or refunded (transaction %s). %s', 'woocommerce-gateway-centrobill'),
+                        $transactionId,
+                        $this->getDescription($data)
+                    ));
 
-            try {
-                $xml = simplexml_load_string(stripslashes($_REQUEST['ipn']));
-
-                $ppgetdata = (string)$xml->transaction->ppGetData;
-                $status = (string)$xml->transaction->status;
-                $mode = (string)$xml->transaction->mode;
-                $cbOrderId = (string)$xml->transaction->orderId;
-
-                $ppgetdataParams = unserialize(base64_decode($ppgetdata));
-                $orderId = isset($ppgetdataParams['wp_order_id']) ? $ppgetdataParams['wp_order_id'] : null;
-
-                if (!empty($orderId)) {
-                    $order = new WC_Order($orderId);
-                    if ($_REQUEST['sign'] === $this->generateSign($cbOrderId, $mode, $status, $authKey)) {
-                        $result['order_details'] = $order->get_data();
-                        if ($this->isPaymentSuccessful($status, $mode)) {
-                            $wcStatus = WC_STATUS_COMPLETED;
-                            foreach ($order->get_items() as $product) {
-                                if (!$product->get_product()->is_downloadable() && !$product->get_product()->is_virtual()) {
-                                    $wcStatus = WC_STATUS_PROCESSING;
-                                    break;
-                                }
-                            }
-                            $order->update_status($wcStatus);
-                        } elseif ($this->isRefundSuccessful($status, $mode)) {
-                            if ($mode === MODE_PARTIAL_REFUND) {
-                                $order->add_order_note(__('CentroBill partial refund processed.', 'woocommerce-gateway-centrobill'));
-                            } else {
-                                $order->update_status(WC_STATUS_REFUNDED);
-                            }
-                        } elseif ($this->isPaymentFailed($status, $mode)) {
-                            $response_text = (string)$xml->transaction->responseText;
-                            $order->update_status(WC_STATUS_FAILED, __(sprintf('Payment failed. %s', $response_text), 'woocommerce-gateway-centrobill'));
-                        } else {
-                            $result['message'] = IPN_MESSAGE_UNPROCESSABLE_STATUS;
-                        }
-                        $result['result'] = RESULT_OK;
-
-                        $transactionId = (string)$xml->transaction->attributes()->id;
-                        $order->update_meta_data(META_DATA_CB_USER, (string)$xml->transaction->customer->ustas);
-                        if ($transactionId !== '' && !$this->isRefundOrVoid($mode)) {
-                            $order->update_meta_data(META_DATA_CB_TRANSACTION_ID, $transactionId);
-                            $order->set_transaction_id($transactionId);
-                        }
-                        $order->save();
-                    } else {
-                        $result['error'] = IPN_ERROR_INVALID_SIGNATURE;
-                    }
-                } else {
-                    $result['error'] = IPN_ERROR_EMPTY_ORDER_ID;
+                    return IPN_ACTION_PAYMENT_IGNORED;
                 }
-            } catch (Exception $e) {
-                $result['error'] = $e->getMessage();
+
+                $order->update_status(
+                    WC_STATUS_FAILED,
+                    __(sprintf('Payment failed. %s', $this->getDescription($data)), 'woocommerce-gateway-centrobill')
+                );
+
+                return IPN_ACTION_PAYMENT_FAILED;
             }
 
-            echo json_encode($result);
-            exit;
+            // A repeated or late success notification must not reopen a refunded order.
+            if ($order->has_status(WC_STATUS_REFUNDED)) {
+                $order->add_order_note(sprintf(
+                    __('Ignored a successful payment notification for a refunded order (transaction %s). %s', 'woocommerce-gateway-centrobill'),
+                    $transactionId,
+                    $this->getDescription($data)
+                ));
+
+                return IPN_ACTION_PAYMENT_SUCCESS_IGNORED;
+            }
+
+            if ($transactionId !== '') {
+                $order->update_meta_data(META_DATA_CB_TRANSACTION_ID, $transactionId);
+                $order->set_transaction_id($transactionId);
+            }
+            if (!empty($data['consumer']['id'])) {
+                $order->update_meta_data(META_DATA_CB_USER, (string)$data['consumer']['id']);
+            }
+
+            $status = WC_STATUS_COMPLETED;
+            foreach ($order->get_items() as $product) {
+                if (!$product->get_product()->is_downloadable() && !$product->get_product()->is_virtual()) {
+                    $status = WC_STATUS_PROCESSING;
+                    break;
+                }
+            }
+            $order->update_status($status);
+            wc_empty_cart();
+
+            return IPN_ACTION_PAYMENT_SUCCEEDED;
         }
 
         /**
-         * @param $status
-         * @param $mode
+         * @param array $data
          *
          * @return bool
          */
-        private function isPaymentSuccessful($status, $mode)
+        private function isCartflowsOfferCallback(array $data)
         {
-            return in_array($status, [STATUS_SUCCESSFUL, STATUS_SHIPPED], true) &&
-                in_array($mode, [MODE_AUTH, MODE_SALE, MODE_TEST], true);
+            return isset($data['metadata']['source']) && $data['metadata']['source'] === METADATA_SOURCE_CARTFLOWS;
         }
 
         /**
-         * @param string $status
-         * @param string $mode
+         * A CartFlows offer is its own transaction, so record it on the parent order without touching the
+         * parent's status, transaction id or consumer.
          *
-         * @return bool
+         * @param WC_Order $order
+         * @param array $data
+         *
+         * @return string
          */
-        private function isRefundSuccessful($status, $mode)
+        private function processCartflowsOfferCallback(WC_Order $order, array $data)
         {
-            return in_array($status, [STATUS_REFUNDED, STATUS_SUCCESSFUL], true) &&
-                $this->isRefundOrVoid($mode);
-        }
+            $isSuccessful = $this->isSuccessfulCallback($data);
 
-        /**
-         * @param string $mode
-         *
-         * @return bool
-         */
-        private function isRefundOrVoid($mode)
-        {
-            return in_array($mode, [MODE_REFUND, MODE_PARTIAL_REFUND, MODE_VOID], true);
+            if ($this->isRefundCallback($data)) {
+                $message = $isSuccessful
+                    ? __('CartFlows offer refund processed (transaction %s). %s', 'woocommerce-gateway-centrobill')
+                    : __('CartFlows offer refund failed (transaction %s). %s', 'woocommerce-gateway-centrobill');
+            } else {
+                $message = $isSuccessful
+                    ? __('CartFlows offer payment approved (transaction %s). %s', 'woocommerce-gateway-centrobill')
+                    : __('CartFlows offer payment failed (transaction %s). %s', 'woocommerce-gateway-centrobill');
+            }
+
+            $transactionId = !empty($data['payment']['transactionId']) && is_scalar($data['payment']['transactionId'])
+                ? (string)$data['payment']['transactionId']
+                : '';
+
+            $order->add_order_note(sprintf($message, $transactionId, $this->getDescription($data)));
+
+            return IPN_ACTION_CARTFLOWS_OFFER;
         }
 
         /**
@@ -206,54 +185,124 @@ if (!class_exists('WC_Centrobill_Webhook_Handler')) {
          * @param WC_Order $order
          * @param array $data
          *
-         * @return void
+         * @return string
          */
         private function processRefundCallback(WC_Order $order, array $data)
         {
-            $isSuccessful = (int)$data['payment']['code'] === RESULT_CODE_SUCCESS
-                && isset($data['payment']['status']) && $data['payment']['status'] === STATUS_SUCCESS;
+            $isSuccessful = $this->isSuccessfulCallback($data);
 
             if (!$isSuccessful) {
-                $message = !empty($data['payment']['description']) ? $data['payment']['description'] : '';
                 $order->add_order_note(sprintf(
                     __('CentroBill refund failed. %s', 'woocommerce-gateway-centrobill'),
-                    $message
+                    $this->getDescription($data)
                 ));
 
-                return;
+                return IPN_ACTION_REFUND_FAILED;
             }
 
             $mode = isset($data['payment']['mode']) ? $data['payment']['mode'] : '';
             if ($mode === MODE_PARTIAL_REFUND) {
                 $order->add_order_note(__('CentroBill partial refund processed.', 'woocommerce-gateway-centrobill'));
-            } elseif (!$order->has_status(WC_STATUS_REFUNDED)) {
-                $order->update_status(WC_STATUS_REFUNDED);
+
+                return IPN_ACTION_PARTIAL_REFUND;
             }
+            if ($order->has_status(WC_STATUS_REFUNDED)) {
+                return IPN_ACTION_REFUND_IGNORED;
+            }
+
+            $order->update_status(WC_STATUS_REFUNDED);
+
+            return IPN_ACTION_REFUNDED;
         }
 
         /**
-         * @param string $status
-         * @param string $mode
+         * @param array $data
          *
          * @return bool
          */
-        private function isPaymentFailed($status, $mode)
+        private function isSuccessfulCallback(array $data)
         {
-            return in_array($status, [STATUS_DECLINED, STATUS_FAILED], true) &&
-                in_array($mode, [MODE_AUTH, MODE_SALE, MODE_TEST], true);
+            return isset($data['payment']['code'], $data['payment']['status'])
+                && (int)$data['payment']['code'] === RESULT_CODE_SUCCESS
+                && $data['payment']['status'] === STATUS_SUCCESS;
         }
 
         /**
-         * @param string $cbOrderId
-         * @param string $mode
-         * @param string $status
-         * @param string $authKey
+         * @param WC_Order $order
+         * @param string $previousStatus
+         *
+         * @return array
+         */
+        private function getOrderSummary(WC_Order $order, $previousStatus)
+        {
+            $datePaid = $order->get_date_paid();
+
+            return [
+                'status' => $order->get_status(),
+                'previous_status' => $previousStatus,
+                'date_paid' => $datePaid ? $datePaid->date('c') : null,
+                'created_via' => (string)$order->get_created_via(),
+            ];
+        }
+
+        /**
+         * @param WC_Order $order
+         *
+         * @return bool
+         */
+        private function isCentrobillOrder(WC_Order $order)
+        {
+            return strpos((string)$order->get_payment_method(), 'centrobill') === 0;
+        }
+
+        /**
+         * @param array $data
          *
          * @return string
          */
-        private function generateSign($cbOrderId, $mode, $status, $authKey)
+        private function getDescription(array $data)
         {
-            return sha1(implode('_', [$authKey, $cbOrderId, $mode, $status, $authKey]));
+            return !empty($data['payment']['description']) && is_scalar($data['payment']['description'])
+                ? wp_strip_all_tags((string)$data['payment']['description'])
+                : '';
+        }
+
+        /**
+         * @return string
+         */
+        private function getSignatureKey()
+        {
+            $settings = get_option('woocommerce_centrobill_settings', []);
+
+            return !empty($settings[SETTING_KEY_AUTH_KEY]) && is_string($settings[SETTING_KEY_AUTH_KEY])
+                ? trim($settings[SETTING_KEY_AUTH_KEY])
+                : '';
+        }
+
+        /**
+         * The IPN is signed as sha256(key . payment.transactionId . payment.status).
+         *
+         * @param mixed $data
+         *
+         * @return bool
+         */
+        private function isValidSignature($data)
+        {
+            $signature = isset($_SERVER[IPN_SIGNATURE_HEADER]) ? strtolower(trim((string)$_SERVER[IPN_SIGNATURE_HEADER])) : '';
+            $key = $this->getSignatureKey();
+
+            if ($signature === '' || $key === '' || !is_array($data)) {
+                return false;
+            }
+
+            $id = isset($data['payment']['transactionId']) ? $data['payment']['transactionId'] : '';
+            $status = isset($data['payment']['status']) ? $data['payment']['status'] : '';
+
+            if (!is_scalar($id) || !is_scalar($status)) {
+                return false;
+            }
+
+            return hash_equals(hash('sha256', $key . $id . $status), $signature);
         }
     }
 }

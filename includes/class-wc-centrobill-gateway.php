@@ -67,6 +67,20 @@ if (!class_exists('WC_Centrobill_Gateway_Abstract')) {
         }
 
         /**
+         * The IPN URL field is display-only.
+         *
+         * @return void
+         */
+        public function init_settings()
+        {
+            parent::init_settings();
+
+            if (isset($this->form_fields[SETTING_KEY_IPN_URL])) {
+                $this->settings[SETTING_KEY_IPN_URL] = wc_centrobill_get_ipn_url();
+            }
+        }
+
+        /**
          * Save the settings and drop cached payment-method lists.
          *
          * @return bool
